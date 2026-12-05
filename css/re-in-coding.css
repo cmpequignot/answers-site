@@ -104,6 +104,9 @@
   opacity: 0.16;
   animation: ric-drift 40s linear infinite alternate;
 }
+/* Once js/ric-hero.js has drawn the code canvas, it replaces the cover image */
+.ric-hero__bg.has-code { background: none; opacity: 1; }
+.ric-hero__code { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 @keyframes ric-drift {
   from { transform: scale(1.1) translateX(-2%); }
   to   { transform: scale(1.1) translateX(2%); }
@@ -161,12 +164,21 @@
 }
 @keyframes ric-blink { 50% { opacity: 0; } }
 
+/* Hero type-in (see js/main.js). Untyped text keeps its space but is hidden;
+   the cursor overlaps the next character so nothing shifts as it moves. */
+.tw-off { visibility: hidden; }
+[data-type-seq] .ric-cursor { margin-left: 0; margin-right: -0.6em; }
+.ric-title .ric-cursor { width: 0.42em; height: 0.62em; margin-right: -0.42em; vertical-align: baseline; }
+.tw-pending .ric-cursor, .tw-pending::before { visibility: hidden; }
+.ric-title.tw-busy::before,
+.ric-title.tw-busy::after { display: none; }
+
 .ric-hero__meta {
   margin-top: 2em;
   color: var(--dim);
   font-size: 0.9rem;
 }
-.ric-hero__meta span { color: var(--pink); }
+.ric-hero__meta .num { color: var(--pink); }
 
 /* ---------- About ---------- */
 .ric-about {
