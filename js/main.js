@@ -28,7 +28,8 @@
     prompt: { start: 85,  min: 13, accel: 0.84 },
     meta:   { start: 70,  min: 14, accel: 0.82 }
   };
-  var GAP = [380, 620]; // pause between lines
+  var GAP = [266, 434]; // pause between lines
+  var SPEED = 1.4;      // overall typing speed multiplier (higher = faster)
 
   function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -84,7 +85,7 @@
       if (/[,.:;·]/.test(ch)) { wait += rand(140, 320); d = f.start * rand(0.7, 1.1); }
       else if (ch === ' ' && Math.random() < 0.3) { wait += rand(40, 160); d = f.start * rand(0.5, 1); }
       else if (Math.random() < 0.03) { wait += rand(70, 190); d = f.start * rand(0.4, 0.8); }
-      setTimeout(tick, wait);
+      setTimeout(tick, wait / SPEED);
     })();
   }
 
