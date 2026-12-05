@@ -104,6 +104,9 @@
   opacity: 0.16;
   animation: ric-drift 40s linear infinite alternate;
 }
+/* Once js/ric-hero.js has drawn the code canvas, it replaces the cover image */
+.ric-hero__bg.has-code { background: none; opacity: 1; }
+.ric-hero__code { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 @keyframes ric-drift {
   from { transform: scale(1.1) translateX(-2%); }
   to   { transform: scale(1.1) translateX(2%); }
