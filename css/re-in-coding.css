@@ -161,12 +161,21 @@
 }
 @keyframes ric-blink { 50% { opacity: 0; } }
 
+/* Hero type-in (see js/main.js). Untyped text keeps its space but is hidden;
+   the cursor overlaps the next character so nothing shifts as it moves. */
+.tw-off { visibility: hidden; }
+[data-type-seq] .ric-cursor { margin-left: 0; margin-right: -0.6em; }
+.ric-title .ric-cursor { width: 0.42em; height: 0.62em; margin-right: -0.42em; vertical-align: baseline; }
+.tw-pending .ric-cursor, .tw-pending::before { visibility: hidden; }
+.ric-title.tw-busy::before,
+.ric-title.tw-busy::after { display: none; }
+
 .ric-hero__meta {
   margin-top: 2em;
   color: var(--dim);
   font-size: 0.9rem;
 }
-.ric-hero__meta span { color: var(--pink); }
+.ric-hero__meta .num { color: var(--pink); }
 
 /* ---------- About ---------- */
 .ric-about {
