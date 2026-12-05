@@ -12,30 +12,26 @@
   });
 })();
 
-// Typed-in hero: elements marked data-type-seq type themselves out one after
-// another, in document order. The full text is laid out (invisibly) up front so
-// nothing reflows as it types, and screen readers get the whole text at once.
-// Typing comes in bursts that speed up, then stall on spaces and punctuation.
+// Typed-in hero: elements marked data-type-seq type themselves out in
+// overlapping, staggered waves, all done in under a second. The full text is
+// laid out (invisibly) up front so nothing reflows as it types, and screen
+// readers get the whole text at once. Each line types in bursts that speed up,
+// then stall on spaces and punctuation, squeezed into its time slot.
 (function () {
   var els = document.querySelectorAll('[data-type-seq]');
   if (!els.length) return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  // Per-line feel: start = first delay of a burst (ms), min = fastest it gets,
-  // accel = how quickly a burst speeds up (lower = harder acceleration).
-  var FEEL = {
-    title:  { start: 190, min: 60, accel: 0.74 },
-    prompt: { start: 85,  min: 13, accel: 0.84 },
-    meta:   { start: 70,  min: 14, accel: 0.82 }
+  // Per line: at = start time (ms after load), dur = how long it takes to type.
+  // Rhythm: start = first delay of a burst, min = fastest, accel = how hard a
+  // burst speeds up (lower = harder). Only the shape matters; it's scaled to dur.
+  var LINES = {
+    title:  { at: 60,  dur: 400, start: 190, min: 60, accel: 0.74 },
+    prompt: { at: 260, dur: 520, start: 85,  min: 13, accel: 0.84 },
+    meta:   { at: 540, dur: 380, start: 70,  min: 14, accel: 0.82 }
   };
-  var GAP = [266, 434]; // pause between lines
-  var SPEED = 1.4;      // overall typing speed multiplier (higher = faster)
 
   function rand(a, b) { return a + Math.random() * (b - a); }
-
-  var cursor = document.createElement('span');
-  cursor.className = 'ric-cursor';
-  cursor.setAttribute('aria-hidden', 'true');
 
   // Split every text node into a typed part and a hidden remainder.
   var lines = Array.prototype.map.call(els, function (el) {
@@ -44,7 +40,7 @@
     vis.setAttribute('aria-hidden', 'true');
     while (el.firstChild) vis.appendChild(el.firstChild);
     var walker = document.createTreeWalker(vis, NodeFilter.SHOW_TEXT);
-    var texts = [], segs = [], t;
+    var texts = [], chars = [], t;
     while ((t = walker.nextNode())) texts.push(t);
     texts.forEach(function (node) {
       if (!node.nodeValue) return;
@@ -54,48 +50,61 @@
       off.textContent = node.nodeValue;
       node.parentNode.replaceChild(off, node);
       off.parentNode.insertBefore(on, off);
-      segs.push({ on: on, off: off });
+      for (var i = 0; i < node.nodeValue.length; i++) chars.push({ on: on, off: off, ch: node.nodeValue[i] });
     });
     var sr = document.createElement('span');
     sr.className = 'sr-only';
     sr.textContent = full;
     el.append(sr, vis);
     el.classList.add('tw-pending', 'tw-busy');
-    return { el: el, segs: segs, feel: FEEL[el.getAttribute('data-type-seq')] || FEEL.prompt };
+
+    var cfg = LINES[el.getAttribute('data-type-seq')] || LINES.prompt;
+    // Build the bursty rhythm, then scale it to fit the line's duration.
+    var d = cfg.start, times = [], total = 0;
+    chars.forEach(function (c) {
+      times.push(total);
+      var ch = c.ch;
+      d = Math.max(cfg.min, d * cfg.accel);
+      var wait = d * rand(0.7, 1.35);
+      if (/[,.:;·]/.test(ch)) { wait += rand(140, 320); d = cfg.start * rand(0.7, 1.1); }
+      else if (ch === ' ' && Math.random() < 0.3) { wait += rand(40, 160); d = cfg.start * rand(0.5, 1); }
+      else if (Math.random() < 0.03) { wait += rand(70, 190); d = cfg.start * rand(0.4, 0.8); }
+      total += wait;
+    });
+    var scale = total ? cfg.dur / total : 0;
+    var cursor = document.createElement('span');
+    cursor.className = 'ric-cursor';
+    cursor.setAttribute('aria-hidden', 'true');
+    return {
+      el: el, chars: chars, cursor: cursor, n: 0,
+      at: cfg.at, times: times.map(function (x) { return cfg.at + x * scale; })
+    };
   });
 
-  function typeLine(line, done) {
-    var f = line.feel, s = 0, d = f.start;
-    line.el.classList.remove('tw-pending');
-    (function tick() {
-      var seg = line.segs[s];
-      if (!seg) { line.el.classList.remove('tw-busy'); return done(); }
-      var rest = seg.off.textContent;
-      if (!rest) { s++; return tick(); }
-      var ch = rest[0];
-      seg.on.textContent += ch;
-      seg.off.textContent = rest.slice(1);
-      seg.off.parentNode.insertBefore(cursor, seg.off);
-
-      // Next delay: accelerate through the burst, with a little jitter...
-      d = Math.max(f.min, d * f.accel);
-      var wait = d * rand(0.7, 1.35);
-      // ...then break the burst on punctuation, sometimes on a space,
-      // and very occasionally stumble mid-word.
-      if (/[,.:;·]/.test(ch)) { wait += rand(140, 320); d = f.start * rand(0.7, 1.1); }
-      else if (ch === ' ' && Math.random() < 0.3) { wait += rand(40, 160); d = f.start * rand(0.5, 1); }
-      else if (Math.random() < 0.03) { wait += rand(70, 190); d = f.start * rand(0.4, 0.8); }
-      setTimeout(tick, wait / SPEED);
-    })();
+  var last = lines[lines.length - 1];
+  var t0 = performance.now();
+  function frame(now) {
+    var elapsed = now - t0, busy = false;
+    lines.forEach(function (line) {
+      if (elapsed < line.at) { busy = true; return; }
+      line.el.classList.remove('tw-pending');
+      var moved = false;
+      while (line.n < line.chars.length && line.times[line.n] <= elapsed) {
+        var c = line.chars[line.n++];
+        c.on.textContent += c.off.textContent[0];
+        c.off.textContent = c.off.textContent.slice(1);
+        moved = c;
+      }
+      if (moved) moved.off.parentNode.insertBefore(line.cursor, moved.off);
+      if (line.n < line.chars.length) { busy = true; return; }
+      if (line.el.classList.contains('tw-busy')) {
+        line.el.classList.remove('tw-busy');
+        if (line !== last) line.cursor.remove(); // only the last line keeps blinking
+      }
+    });
+    if (busy) requestAnimationFrame(frame);
   }
-
-  var i = 0;
-  function next() {
-    var line = lines[i++];
-    if (!line) return;
-    typeLine(line, function () { setTimeout(next, rand(GAP[0], GAP[1])); });
-  }
-  setTimeout(next, 350);
+  requestAnimationFrame(frame);
 })();
 
 // RE:in_coding glitch reveal: plays once when the artwork scrolls into view,

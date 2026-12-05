@@ -7,7 +7,7 @@
   if (!bg || !document.createElement('canvas').getContext) return;
 
   var GREEN = '#7dff9a', PINK = '#ff6ec7', CYAN = '#63e6ff';
-  var BASE_ALPHA = 0.1; // how bright the code sits with no light on it
+  var BASE_ALPHA = 0.065; // how bright the code sits with no light on it
 
   // Each line is a list of [text, colour] runs; a plain string is all green.
   var F = function (name, line, fn) {
@@ -53,7 +53,8 @@
     'play it again but different',
     'nothing is lost, only re-encoded',
     'we were listening the whole time',
-    'the room remembers it differently',
+    'i remember it slant',
+    'de(re)constructed',
     'RE : IN _ CODING'
   ];
 
