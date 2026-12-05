@@ -69,12 +69,17 @@
   function rng() { var s = seed; return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
   // ---- Light settings ------------------------------------------------------
-  var CELL = 7;        // size of one light "pixel" in CSS px (bigger = blockier)
-  var LEVELS = 5;      // brightness steps in the falloff (fewer = harsher bands)
-  var HAZE = 0.2;      // how visible the blocky light itself is, between letters
-  var RIPPLE_EVERY = 70;   // px of cursor travel between ripple rings
-  var RIPPLE_SPEED = 240;  // px per second a ring expands
-  var RIPPLE_LIFE = 1.6;   // seconds a ring lasts
+  var CELL = 10;       // size of one light "pixel" in CSS px (bigger = blockier)
+  var LEVELS = 4;      // brightness steps in the falloff (fewer = harsher bands)
+  var DITHER = 1;      // 0..1: checkerboard-ish dithering between the bands
+  var GRAIN = 0.12;    // per-frame noise in the light (shimmer); 0 = none
+  var LIGHT_FPS = 18;  // how often the light updates (lower = choppier, more retro)
+  var HAZE = 0.22;     // how visible the blocky light itself is, between letters
+  var RIPPLE_EVERY = 130;  // px of cursor travel between ripple rings
+  var RIPPLE_SPEED = 260;  // px per second a ring expands
+  var RIPPLE_LIFE = 1.1;   // seconds a ring lasts
+  // 4x4 ordered-dither thresholds (the classic Bayer pattern)
+  var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(function (v) { return (v + 0.5) / 16; });
   var rgb = function (hex) { return [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); }); };
   var mix = function (a, b, t) { return a.map(function (v, i) { return v + (b[i] - v) * t; }); };
   var G = rgb(GREEN), C = rgb(CYAN), P = rgb(PINK);
@@ -212,7 +217,7 @@
       hist.push({ x: ptr.x, y: ptr.y, t: now });
       if (lastX !== null) travel += Math.hypot(ptr.x - lastX, ptr.y - lastY);
       lastX = ptr.x; lastY = ptr.y;
-      if (travel > RIPPLE_EVERY) { travel = 0; ripple(ptr.x, ptr.y, 0.5); }
+      if (travel > RIPPLE_EVERY) { travel = 0; ripple(ptr.x, ptr.y, 0.4); }
     }
     while (hist.length > 2 && hist[1].t < now - 600) hist.shift();
     ripples = ripples.filter(function (rp) { return now - rp.t0 < RIPPLE_LIFE * 1000; });
@@ -228,17 +233,22 @@
       });
     }
     ripples.forEach(function (rp) {
-      var age = (now - rp.t0) / 1000, r = 8 + RIPPLE_SPEED * age, band = 10 + r * 0.06;
-      var amp = rp.amp * Math.pow(1 - age / RIPPLE_LIFE, 1.5);
-      addLight(rp.x, rp.y, r + band * 2, amp, rp.col, function (d) {
-        var u = (d - r) / band; return Math.exp(-u * u);
+      var age = (now - rp.t0) / 1000, r = 8 + RIPPLE_SPEED * age, band = CELL * 1.2;
+      var amp = rp.amp * (1 - age / RIPPLE_LIFE);
+      addLight(rp.x, rp.y, r + band, amp, rp.col, function (d) { // hard-edged ring
+        return Math.abs(d - r) < band ? 1 : 0;
       });
     });
 
-    // Quantize into hard bands: this is the blocky, badly anti-aliased look.
+    // Quantize into hard bands, dithered and grainy: the blocky, badly
+    // anti-aliased look.
     var px = img.data;
     for (var k = 0, n = MW * MH; k < n; k++) {
-      var v = I[k], q = Math.floor(Math.min(1, v) * LEVELS) / LEVELS, o = k * 4;
+      var v = I[k], o = k * 4;
+      if (v <= 0) { px[o + 3] = 0; continue; }
+      var i = k % MW, j = (k / MW) | 0;
+      var t = 0.5 + (BAYER[(j & 3) * 4 + (i & 3)] - 0.5) * DITHER + (Math.random() - 0.5) * GRAIN * LEVELS;
+      var q = Math.min(LEVELS, Math.floor(Math.min(1, v) * LEVELS + t - 0.5)) / LEVELS;
       if (q <= 0) { px[o + 3] = 0; continue; }
       px[o] = R[k] / v; px[o + 1] = Gr[k] / v; px[o + 2] = B[k] / v; px[o + 3] = q * 255;
     }
@@ -276,15 +286,20 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  var lastStep = 0, more = true;
   function frame(now) {
-    var more = step(now);
-    render(true);
+    if (now - lastStep >= 1000 / LIGHT_FPS - 2) { // update the light in coarse ticks
+      lastStep = now;
+      more = step(now);
+      render(true);
+    }
     if (more && visible) requestAnimationFrame(frame);
     else { running = false; if (!more) { hist = []; lastX = null; render(false); } }
   }
   function wake() {
     if (running || !visible) return;
     running = true;
+    more = true;
     lastT = performance.now();
     requestAnimationFrame(frame);
   }
